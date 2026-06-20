@@ -1069,6 +1069,39 @@
   }
 
   // ===== SIMULADOR =====
+  // ===== PANEL DE FEEDBACK DE 5 COMPONENTES (Pausa→Pista→Dato→Contexto→Reintento) =====
+  // Completa los componentes que faltaban (Contexto y Reintento guiado) exigidos por el skill DUA.
+  function showFeedback5(fbEl, comp) {
+    // comp: {pista, dato, contexto, onReintento}
+    if (!fbEl) return;
+    fbEl.className = 'feedback-msg incorrect';
+    fbEl.style.display = 'block';
+    fbEl.innerHTML = '';
+    const box = document.createElement('div');
+    box.setAttribute('role','group');
+    const rows = [
+      ['Pausa', 'Antes de responder de nuevo, lee con calma. No hay penalización por intentar otra vez.'],
+      ['Pista', comp.pista || 'Revisa el concepto clave antes de reintentar.'],
+      ['Dato clave', comp.dato || ''],
+      ['Contexto', comp.contexto || '']
+    ];
+    rows.forEach(([tag, txt]) => {
+      if (!txt) return;
+      const r = document.createElement('div');
+      r.style.cssText = 'margin:.35rem 0;font-size:.9rem;line-height:1.45;';
+      r.innerHTML = '<strong style="color:var(--azul,#0072b9);text-transform:uppercase;font-size:.72rem;letter-spacing:.5px;">' + tag + '</strong><br>' + txt;
+      box.appendChild(r);
+    });
+    fbEl.appendChild(box);
+    // Reintento guiado
+    const btn = document.createElement('button');
+    btn.textContent = '↻ Reintentar con lo aprendido';
+    btn.className = 'btn-reintento';
+    btn.style.cssText = 'margin-top:.6rem;padding:.5rem .9rem;border:2px solid var(--azul,#0072b9);background:#fff;color:var(--azul,#0072b9);border-radius:8px;font-weight:600;cursor:pointer;font-family:inherit;';
+    btn.onclick = function(){ fbEl.style.display='none'; fbEl.innerHTML=''; if (comp.onReintento) comp.onReintento(); };
+    fbEl.appendChild(btn);
+  }
+
   function handleQuizOption(btn, qKey, fbId, correctAns, nextFn) {
     const parent = btn.closest('.quiz-options');
     if (!parent) return;
@@ -1082,18 +1115,15 @@
       state.quiz1[qKey] = true;
     } else {
       btn.classList.add('incorrect');
-      if (fb) { fb.textContent = 'No es la respuesta correcta. Revisa el scaffolding y vuelve a intentarlo en 5 pasos.'; fb.className = 'feedback-msg incorrect'; fb.style.display = 'block'; }
-      // Refuerzo de 5 pasos con pausa
-      let steps = 0;
-      const interval = setInterval(() => {
-        steps++;
-        if (steps >= 5) {
-          clearInterval(interval);
-          allOpts.forEach(o => { o.classList.remove('disabled','incorrect'); });
-          btn.classList.remove('incorrect');
-          if (fb) { fb.style.display = 'none'; }
+      // Panel de 5 componentes: el error del simulador suele ser confundir efecto con causa (descontextualización)
+      showFeedback5(fb, {
+        pista: 'Distingue lo que el cliente VE (síntoma) de lo que lo PROVOCA (causa raíz).',
+        dato: 'En consultoría, un problema bien planteado nombra la causa, no el efecto visible.',
+        contexto: 'Ejemplo: "las ventas cayeron" es un efecto; "el mensaje de marca no conecta con el público objetivo" es una causa accionable.',
+        onReintento: function(){
+          allOpts.forEach(o => { o.classList.remove('disabled','incorrect','correct'); });
         }
-      }, 800);
+      });
       return;
     }
     if (nextFn) nextFn();
@@ -1166,9 +1196,9 @@
 
   // ===== ANAGRAMA =====
   const anagramWords = {
-    1: { word: 'BRANDING', scramble: 'GNIDBRAN' },
-    2: { word: 'SEMIOTICA', scramble: 'ITICSEMOA' },
-    3: { word: 'SOSTENIBLE', scramble: 'NETSOSIBLE' }
+    1: { word: 'BRANDING', scramble: 'GNIDBRAN', micro: 'BRANDING: gestión estratégica de la marca para construir percepción y valor diferencial, más allá del logo.' },
+    2: { word: 'SEMIOTICA', scramble: 'ITICSEMOA', micro: 'SEMIÓTICA: estudio de los signos y su significado; en publicidad, descifra qué comunica una imagen más allá de lo literal.' },
+    3: { word: 'SOSTENIBLE', scramble: 'NETSOSIBLE', micro: 'SOSTENIBLE: que equilibra impacto económico, social y ambiental en el tiempo, sin agotar los recursos que lo hacen posible.' }
   };
 
   function initAnagramWord(idx) {
@@ -1232,11 +1262,23 @@
     const fb = document.getElementById('fbAnagram' + wordIdx);
     if (built === target) {
       state.anagrams[wordIdx].solved = true;
-      if (fb) { fb.textContent = '¡Palabra reconstruida correctamente!'; fb.className = 'feedback-msg correct'; fb.style.display = 'block'; }
+      if (fb) {
+        const micro = anagramWords[wordIdx].micro || '';
+        fb.className = 'feedback-msg correct';
+        fb.style.display = 'block';
+        fb.innerHTML = '<strong>¡Palabra reconstruida!</strong>' + (micro ? '<br><span style="font-size:.88rem;">' + micro + '</span>' : '');
+      }
       checkAllAnagrams();
     } else if (!built.includes(' ')) {
       state.anagrams[wordIdx].attempts++;
-      if (fb) { fb.textContent = 'La palabra no coincide. Usa las pistas o reinicia.'; fb.className = 'feedback-msg incorrect'; fb.style.display = 'block'; }
+      var defEl = document.getElementById('def' + wordIdx);
+      var defTxt = defEl ? defEl.textContent : '';
+      showFeedback5(fb, {
+        pista: 'Vuelve a leer la definición visible: la palabra que la nombra es la que debes formar.',
+        dato: defTxt ? ('La definición dice: ' + defTxt) : 'Apóyate en la primera letra y en el número de casillas.',
+        contexto: 'Recordar el término activo (no reconocerlo en una lista) es lo que fija el vocabulario a largo plazo.',
+        onReintento: function(){ resetAnagram(wordIdx); }
+      });
     }
   }
 
@@ -1372,9 +1414,21 @@
       winners.forEach(r => r.classList.add('winner'));
       checkStation4();
     } else if (badSelected) {
-      if (fb) { fb.textContent = 'Algunas selecciones no son Q2. Recuerda: alto impacto + alta viabilidad.'; fb.className = 'feedback-msg incorrect'; fb.style.display = 'block'; }
+      showFeedback5(fb, {
+        pista: 'Marcaste alguna iniciativa fuera del cuadrante Q2 (alto impacto + alta viabilidad).',
+        dato: 'La matriz prioriza lo que rinde mucho con esfuerzo abordable: ese es el cuadrante Q2.',
+        contexto: 'Si una iniciativa tiene gran impacto pero es inviable este trimestre, no es Q2: es Q1 (planear), no "hacer ya".',
+        onReintento: function(){
+          nonWinners.forEach(r => { var i=r.querySelector('input'); if(i) i.checked=false; });
+        }
+      });
     } else if (selectedWinners > 0) {
-      if (fb) { fb.textContent = 'Selecciona todas las iniciativas Q2 y desmarca las demás.'; fb.className = 'feedback-msg incorrect'; fb.style.display = 'block'; }
+      showFeedback5(fb, {
+        pista: 'Vas bien, pero falta marcar todas las iniciativas Q2.',
+        dato: 'Hay exactamente dos iniciativas de alto impacto y alta viabilidad.',
+        contexto: 'Priorizar no es elegir una sola: es seleccionar todo lo que cae en el cuadrante de acción inmediata.',
+        onReintento: function(){}
+      });
     }
   }
 
